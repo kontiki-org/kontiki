@@ -3,4 +3,4 @@ import os
 __all__ = ["__version__"]
 
 image_version = os.environ.get("KONTIKI_VERSION", "")
-__version__ = image_version or "2.4.0"
+__version__ = image_version or "2.5.0"

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-11-28
+
 - **New**: Typed `@rpc` / `@on_event` contracts via Pydantic `TypeAdapter`.
   Annotated arguments are validated before the handler. RPC validation
   failures return client error `INVALID_ARGUMENT` / `"Invalid argument"`.
