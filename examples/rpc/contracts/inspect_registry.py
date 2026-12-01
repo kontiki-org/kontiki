@@ -3,10 +3,10 @@
 Prerequisites:
   make run-amqp
   make run-registry
-  make run-contracts-example-service
+  make run-rpc-contracts-service
 
 Then:
-  make run-contracts-inspect-registry
+  make run-rpc-contracts-inspect
 """
 
 import asyncio
@@ -32,7 +32,7 @@ async def main():
         if not instances:
             print(
                 f"No live instance of {SERVICE_NAME}. "
-                "Start it with: make run-contracts-example-service"
+                "Start it with: make run-rpc-contracts-service"
             )
             return
 

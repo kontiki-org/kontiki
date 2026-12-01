@@ -6,11 +6,11 @@
 	integration-test-http-disable \
 	run-amqp down-amqp \
 	run-rpc-service run-rpc-example run-rpc-instance-example \
+	run-rpc-contracts-service run-rpc-contracts-inspect \
 	run-session-service run-session-example \
 	run-simple-events-service run-simple-events-example \
 	run-serialization-service run-serialization-example \
 	run-registry run-registry-service run-registry-client \
-	run-contracts-example-service run-contracts-inspect-registry \
 	run-task-service \
 	publish-kontiki-registry
 
@@ -120,6 +120,16 @@ run-rpc-instance-example:
 	@echo "Running targeted RPC example..."
 	$(PY) -m examples.rpc.instance_example
 
+# Typed RPC contracts exported on the registry catalog.
+# Needs: make run-amqp, make run-registry, make run-rpc-contracts-service
+run-rpc-contracts-service: run-amqp
+	@echo "Starting ContractsExampleService..."
+	$(PY) -m kontiki.runner.__main__ examples.rpc.contracts.service.ContractsExampleService --config examples/common.yaml
+
+run-rpc-contracts-inspect:
+	@echo "Inspecting ContractsExampleService entrypoints via ServiceRegistry..."
+	$(PY) -m examples.rpc.contracts.inspect_registry
+
 # -----------------------------------------------------------------------------
 # Task Service
 # -----------------------------------------------------------------------------
@@ -188,18 +198,6 @@ run-registry-service: run-amqp
 run-registry-client:
 	@echo "Running registry example client..."
 	$(PY) -m examples.registry.client
-
-# -----------------------------------------------------------------------------
-# Messaging contracts (typed RPC + registry catalog)
-# Needs: make run-amqp, make run-registry, make run-contracts-example-service
-# -----------------------------------------------------------------------------
-run-contracts-example-service: run-amqp
-	@echo "Starting ContractsExampleService..."
-	$(PY) -m kontiki.runner.__main__ examples.messaging_contracts.service.ContractsExampleService --config examples/common.yaml
-
-run-contracts-inspect-registry:
-	@echo "Inspecting ContractsExampleService entrypoints via ServiceRegistry..."
-	$(PY) -m examples.messaging_contracts.inspect_registry
 
 # -----------------------------------------------------------------------------
 # Heartbeat (Degraded state)
