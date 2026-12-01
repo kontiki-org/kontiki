@@ -297,6 +297,7 @@ Examples can be run via the `Makefile` (see targets such as `run-rpc-service`,
 | Basic RPC                                    | `examples/rpc/`                  |
 | Targeted RPC                                 | `examples/rpc/`                  |
 | Typed RPC contracts + registry catalog       | `examples/rpc/contracts/`        |
+| Declared RPC client errors (`@rpc(errors=)`) | `examples/rpc/client_errors/`    |
 | Simple events                                | `examples/events/simple/`        |
 | Broadcast events                             | `examples/events/broadcast/`     |
 | Event serialization                          | `examples/events/serialization/` |

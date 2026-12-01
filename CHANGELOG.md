@@ -7,8 +7,8 @@
   `str(exception)`. `rpc_error` remains; when `errors=` is a list (including
   `[]`), undeclared client codes become `INTERNAL_ERROR` and are reported.
   Registration exports an `errors` field of business codes. See
-  `docs/features.md` (RPC) and `docs/advanced-features.md` (Controlled
-  failures).
+  `docs/features.md` (RPC), `docs/advanced-features.md` (Controlled failures),
+  and `examples/rpc/client_errors/`.
 
 ## [2.5.0] - 2026-11-28
 
