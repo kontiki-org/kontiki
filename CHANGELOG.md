@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-01
+
 - **New**: `@rpc(errors=[…])` declares client error classes for an entrypoint.
   Listed exceptions become `RpcClientError` with the class `code` attribute and
   `str(exception)`. `rpc_error` remains; when `errors=` is a list (including
