@@ -120,6 +120,9 @@ def _rpc_entrypoints(container):
         return_schema = _return_schema(method)
         if return_schema is not None:
             entry["return"] = return_schema
+        errors = method._rpc_endpoint["errors"]
+        if errors is not None:
+            entry["errors"] = [error_cls.code for error_cls in errors]
         entrypoints.append(entry)
     return entrypoints
 

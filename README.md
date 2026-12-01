@@ -69,9 +69,9 @@ common model; they are not the default for everyday needs.
   [**KontikiTUI**](https://github.com/kontiki-org/kontiki-tui), alert from
   registry signals with [**kontiki-monitor**](https://github.com/kontiki-org/kontiki-monitor).
 
-For gotchas, controlled failures (`rpc_error`), and patterns beyond this
-overview, see `docs/advanced-features.md`. For a feature-by-feature reference,
-see `docs/features.md`.
+For gotchas, controlled RPC failures (`@rpc(errors=…)` / `rpc_error`), and
+patterns beyond this overview, see `docs/advanced-features.md`. For a
+feature-by-feature reference, see `docs/features.md`.
 
 ### Mental model (short)
 
@@ -297,6 +297,7 @@ Examples can be run via the `Makefile` (see targets such as `run-rpc-service`,
 | Basic RPC                                    | `examples/rpc/`                  |
 | Targeted RPC                                 | `examples/rpc/`                  |
 | Typed RPC contracts + registry catalog       | `examples/rpc/contracts/`        |
+| Declared RPC client errors (`@rpc(errors=)`) | `examples/rpc/client_errors/`    |
 | Simple events                                | `examples/events/simple/`        |
 | Broadcast events                             | `examples/events/broadcast/`     |
 | Event serialization                          | `examples/events/serialization/` |

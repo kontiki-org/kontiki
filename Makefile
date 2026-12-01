@@ -7,6 +7,7 @@
 	run-amqp down-amqp \
 	run-rpc-service run-rpc-example run-rpc-instance-example \
 	run-rpc-contracts-service run-rpc-contracts-inspect \
+	run-rpc-client-errors-service run-rpc-client-errors-example \
 	run-session-service run-session-example \
 	run-simple-events-service run-simple-events-example \
 	run-serialization-service run-serialization-example \
@@ -129,6 +130,16 @@ run-rpc-contracts-service: run-amqp
 run-rpc-contracts-inspect:
 	@echo "Inspecting ContractsExampleService entrypoints via ServiceRegistry..."
 	$(PY) -m examples.rpc.contracts.inspect_registry
+
+# Declared RPC client errors (@rpc(errors=[…])).
+# Needs: make run-amqp, make run-rpc-client-errors-service
+run-rpc-client-errors-service: run-amqp
+	@echo "Starting ClientErrorsExampleService..."
+	$(PY) -m kontiki.runner.__main__ examples.rpc.client_errors.service.ClientErrorsExampleService --config examples/common.yaml
+
+run-rpc-client-errors-example:
+	@echo "Running RPC client-errors example..."
+	$(PY) -m examples.rpc.client_errors.client_example
 
 # -----------------------------------------------------------------------------
 # Task Service

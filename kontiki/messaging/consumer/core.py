@@ -133,6 +133,7 @@ class Consumer:
         _session_open_handler._rpc_endpoint = {
             "name": KONTIKI_SESSION_OPEN_RPC,
             "include_headers": True,
+            "errors": None,
         }
 
         await self.add_rpc_tasks([_session_open_handler])
@@ -256,22 +257,21 @@ class Consumer:
             return await self.channel.declare_queue(qname, durable=True)
         return await self.channel.declare_queue(qname, exclusive=True, auto_delete=True)
 
-    async def _bind_rpc_task(
-        self, task, task_name, include_headers, routing_key, durable
-    ):
+    async def _bind_rpc_task(self, task, endpoint, routing_key, durable):
         qname = f"{routing_key}.queue"
         queue = await self._declare_queue(qname, durable=durable)
         await queue.bind(self.rpc_exchange, routing_key=routing_key)
         log.debug("Queue %s bound with routing key %s", qname, routing_key)
         self.rpc_tasks.append(
             RpcTask(
-                task_name,
+                endpoint["name"],
                 task,
                 self.container,
                 self.channel.default_exchange,
                 queue,
                 self.serializer,
-                include_headers,
+                endpoint["include_headers"],
+                errors=endpoint["errors"],
             )
         )
 
@@ -279,13 +279,8 @@ class Consumer:
         for task in tasks:
             endpoint = task._rpc_endpoint
             task_name = endpoint["name"]
-            include_headers = endpoint["include_headers"]
             shared_key = f"{self.service_name}.{task_name}"
-            await self._bind_rpc_task(
-                task, task_name, include_headers, shared_key, durable=True
-            )
+            await self._bind_rpc_task(task, endpoint, shared_key, durable=True)
             instance_key = f"{shared_key}.{self.container.instance_id}"
-            await self._bind_rpc_task(
-                task, task_name, include_headers, instance_key, durable=False
-            )
+            await self._bind_rpc_task(task, endpoint, instance_key, durable=False)
             log.debug("RPC task registered for task: %s", task_name)

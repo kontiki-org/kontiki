@@ -77,14 +77,26 @@ RPC in Kontiki is a **synchronous request/reply call over AMQP**: the caller wai
   `kontiki.service_name` (config), the class `name` attribute, then the Python
   class name. Use config when the same binary must expose distinct deployment
   identities on one mesh.
-- **Server** : Decorate methods with `@rpc` or `@rpc(include_headers=True)` to expose them. Use `rpc_error("CODE", "message")` to return a client error; let exceptions raise for server errors.
+- **Server** : Decorate methods with `@rpc` or `@rpc(include_headers=True)` to
+  expose them. Declare expected client failures with
+  `@rpc(errors=[SomeError, …])` : each listed class must expose a non-empty
+  string class attribute `code` (inheritance OK). `raise SomeError("…")` becomes
+  `RpcClientError` with that code and `str(exception)` — not reported as
+  uncaught. `return` / `yield rpc_error(code, message)` remains valid; when
+  `errors=` is a list (including `[]`), the code must be in the list or be
+  `INVALID_ARGUMENT`, otherwise the caller gets `INTERNAL_ERROR` and the
+  mismatch is reported. Omit `errors=` for today’s behaviour: every `raise` is
+  a server error. Reserved codes that must not be declared as business codes:
+  `INVALID_ARGUMENT`, `INTERNAL_ERROR`, `RPC_TIMEOUT`. Unlike `@http(errors=)`
+  (OpenAPI documentation beside `http_error_handlers`), `@rpc(errors=)` is the
+  contract and the mapping.
 - **Typed arguments** : Annotate parameters (and optionally the return type) with
   types Pydantic can validate (`str`, `int`, `list[…]`, `BaseModel`,
   `Model | None`, …). Kontiki runs `TypeAdapter` on each annotated argument
   before the handler. A validation failure is a **client** error
-  `INVALID_ARGUMENT` / `"Invalid argument"` (not `INTERNAL_ERROR`). Parameters
-  without a hint are unchanged. `self`, `container`, and `_headers` are never
-  validated as contracts.
+  `INVALID_ARGUMENT` / `"Invalid argument"` (not `INTERNAL_ERROR`), including
+  when `errors=` is declared. Parameters without a hint are unchanged. `self`,
+  `container`, and `_headers` are never validated as contracts.
 - **Client** : Create a `Messenger` (standalone or from a container), then use
   `RpcProxy`. Prefer `RpcProxy(messenger, peer="alert_engine")`, which resolves
   `kontiki.peers.alert_engine`. Use `service_name="…"` for fixed platform
@@ -103,10 +115,12 @@ RPC in Kontiki is a **synchronous request/reply call over AMQP**: the caller wai
   instance (`flow_id`, work-in-flight, shutdown drain). Use this when the
   caller needs a quick ack and the rest of the work must stay on the accepting
   process. A plain `return` is unchanged. Yield `rpc_error(...)` to fail
-  admission without running the continuation. Exceptions before the yield are
-  normal RPC server errors; after the yield they do not change the reply
-  already sent. Blocking work after the yield should use `asyncio.to_thread`
-  (or async APIs) so the event loop is not stalled.
+  admission without running the continuation. Exceptions before the yield follow
+  the usual client / server rules (`errors=` mapping included); after the yield
+  they do not change the reply already sent (reported if uncaught reporting is
+  on), even when the type is listed in `errors=`. Blocking work after the yield
+  should use `asyncio.to_thread` (or async APIs) so the event loop is not
+  stalled.
 
 ```python
 @rpc
@@ -278,11 +292,14 @@ If the Kontiki registry service is running and registration is not disabled, the
   events, HTTP routes, and tasks. For typed RPC / event handlers, Kontiki
   exports JSON Schema from the hints (`TypeAdapter` / Pydantic): RPC
   `parameters` (name, required, optional default, schema), optional `return`,
-  event `payload_schema`. A handler docstring becomes `description` when
-  present. Untyped entrypoints stay name-only (`type`, `name`, `handler`, plus
-  event `mode` / `max_attempts`). No export flag — annotate to publish a
-  schema. The same list appears on `get_services` metadata and on
-  `registry.instance.registered`.
+  event `payload_schema`. When `@rpc(errors=…)` is a list, the entrypoint also
+  exports `errors` as the declared business codes in declaration order
+  (`[]` when the list is empty); the key is absent when `errors=` is omitted.
+  Framework codes such as `INVALID_ARGUMENT` are not injected. A handler
+  docstring becomes `description` when present. Untyped entrypoints stay
+  name-only (`type`, `name`, `handler`, plus event `mode` / `max_attempts`).
+  No export flag — annotate to publish a schema. The same list appears on
+  `get_services` metadata and on `registry.instance.registered`.
 - **Heartbeats** : Sent automatically at a configurable interval.
 - **Degraded state** : Decorate a method with `@degraded_on`; it is called at each heartbeat. Return `True` or `(True, reason)` to report the service as degraded. On transition to `degraded`, `registry.instance.status_changed` includes an optional `reason` for alerting. Use your own logic (e.g. error count, dependency health).
 - **Live probe** : The registry HTTP API exposes `GET /live/{service_name}` for orchestrators (Docker Compose / Kubernetes). Returns **200** if at least one instance is `active` or `degraded` (recent heartbeat), **503** otherwise. When `{service_name}` is the registry's own name (e.g. `ServiceRegistry`), returns **200** as soon as the registry HTTP server is up (no self-registration required). Prefer this over in-service HTTP probes on bus-only workers. With `amqp.required: false`, `/live/{service}` is **503** until the broker and registry see the instance, even if local HTTP or `@task` already run — use the process as the orchestrator probe in that case.
@@ -290,7 +307,7 @@ If the Kontiki registry service is running and registration is not disabled, the
 - **Failed messages** : For a competing event still declared by a live instance (`active` or `degraded`), three RPCs act on `{service}.{event}.failed`, oldest first. `list_failed_messages(service_name, name, limit)` returns `count` and the oldest bodies, and leaves the messages in place. `replay_failed_messages(service_name, name, count)` republishes that many and removes each one after the publish is confirmed; it returns `replayed`. `drop_failed_messages(service_name, name, count)` removes that many without republishing; it returns `dropped`. A count of 0 removes nothing. When fewer messages are waiting, the returned number is how many were waiting. If no live instance declares that event as competing, all three return `ENTRYPOINT_UNAVAILABLE`. `broadcast` and `in_session` are not retained.
 - **Event / exception tracking** : The registry records bus hops (`get_events`) and exception records (`get_exceptions`) separately. An exception is not a hop. Both share one retention policy (`activity_tracker.*`). `get_filtered_exceptions(filter_field, value)` compares a top-level field by exact equality. Clients can also call `ServiceRegistryProxy(messenger).get_services()`, `list_instances()`, and filter by status (e.g. degraded).
 - **Context annotations** : `await self.delegate.add_context({...})` records business context (e.g. a decision) in the registry event timeline. The entry carries `event_type` `registry.context.recorded`, the context payload, a unique `context_id`, and is stamped `flow_id`, `hop_id`, `entrypoint`, `operation` from the handler scope. It shares the activity retention (`activity_tracker.*`) and is not published on the bus for subscribers.
-- **Uncaught exceptions** : By default (`kontiki.registration.report_uncaught_exceptions: true`), uncaught exceptions in RPC, unmapped HTTP, `@on_event`, and `@task` are reported via the same path as `ServiceDelegate.publish_exception(exception)`. The record carries `entrypoint`, `operation`, and `flow_id` from the handler scope. That path does not depend on `registration.group`: an ops dump and a domain service have the same reporting bar. Mapped HTTP errors (`errors=` on `@http`), aiohttp `HTTPException`, and `rpc_error` returns are not reported. A `raise` in an RPC handler is uncaught. Set the option to `false` to opt out.
+- **Uncaught exceptions** : By default (`kontiki.registration.report_uncaught_exceptions: true`), uncaught exceptions in RPC, unmapped HTTP, `@on_event`, and `@task` are reported via the same path as `ServiceDelegate.publish_exception(exception)`. The record carries `entrypoint`, `operation`, and `flow_id` from the handler scope. That path does not depend on `registration.group`: an ops dump and a domain service have the same reporting bar. Mapped HTTP errors (`errors=` / `http_error_handlers`), aiohttp `HTTPException`, returned or yielded `rpc_error` under a valid contract, and RPC raises mapped by `@rpc(errors=)` are not reported. An undeclared `rpc_error` code when `errors=` is a list is reported as a contract violation. An unlisted `raise` in an RPC handler remains uncaught. Set the option to `false` to opt out.
 - **Lifecycle events** : The registry publishes AMQP events on the standard event exchange when instances register or deregister, when computed status changes, or when a client reports an exception. Event types: `registry.instance.registered`, `registry.instance.deregistered`, `registry.instance.status_changed`, `registry.exception.recorded`. Subscribe with `@on_event(...)` like any other event. `registry.exception.recorded` is bookkeeping for Monitor; it is not stored in `get_events`.
 - **Status changes** : Instance status is `active`, `degraded`, or `down`. `registry.instance.status_changed` is published on transitions (not on register/unregister). A newly registered instance is `down` until its first heartbeat; missed heartbeats mark it `down` after `heartbeat_interval × 3`.
 

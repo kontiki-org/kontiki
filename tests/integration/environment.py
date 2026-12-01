@@ -59,6 +59,7 @@ SERVICE_DEFINITIONS_BY_TAG = {
     "amqp_required": [],
     "amqp_disable": [],
     "http_disable": [],
+    "rpc_client_errors_setup": [],
 }
 EXCLUSIVE_SUITE_TAGS = list(SERVICE_DEFINITIONS_BY_TAG.keys())
 
@@ -147,6 +148,7 @@ def before_all(context):
     context.rpc_proxy_caller_manager = None
     context.amqp_required_manager = None
     context.http_disable_manager = None
+    context.rpc_client_errors_setup_manager = None
     # Mutable bag on the root context layer so the registry process
     # handle survives Behave's per-scenario context pop.
     context.registry = {"manager": None, "config_text": None}
@@ -205,6 +207,9 @@ def after_scenario(context, scenario):
     if context.http_disable_manager is not None:
         context.http_disable_manager.stop(timeout=5)
         context.http_disable_manager = None
+    if context.rpc_client_errors_setup_manager is not None:
+        context.rpc_client_errors_setup_manager.stop(timeout=5)
+        context.rpc_client_errors_setup_manager = None
 
 
 def _start_test_suite(context, suite_tag):

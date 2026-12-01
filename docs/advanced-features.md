@@ -21,7 +21,7 @@ features** that are easy to miss and worth knowing early.
 | RPC to one process | `call(..., instance_id=)` / `RpcProxy(..., instance_id=)` |
 | Filter services by kind in KontikiTUI | `kontiki.registration.group` |
 | Crash visibility | let exceptions propagate |
-| Expected RPC failures | `rpc_error` + `RpcClientError.code` |
+| Expected RPC failures | `@rpc(errors=…)` / `rpc_error` + `RpcClientError.code` |
 | Retry a competing event, then keep it | `kontiki.amqp.max_attempts` (default 3) |
 | List, replay, or drop a retained message | `list_failed_messages` / `replay_failed_messages` / `drop_failed_messages` |
 | Cross-service debug | `flow_id` → filter in KontikiTUI Logs |
@@ -180,9 +180,12 @@ and log with a traceback (`exc_info`). The stack is in the instance log with
 `[flow=…]`; the registry record does not carry a traceback.
 
 Not reported: mapped HTTP (`errors=` / `http_error_handlers`), aiohttp
-`HTTPException` (controlled HTTP response), and a **returned** or **yielded**
-`rpc_error`. A `raise` in an RPC handler is uncaught — including after a
-`yield` that already sent the RPC reply (the caller keeps the first reply).
+`HTTPException` (controlled HTTP response), a **returned** or **yielded**
+`rpc_error` whose code is allowed, and an RPC `raise` mapped by
+`@rpc(errors=…)`. An undeclared `rpc_error` code when `errors=` is a list is
+reported as a contract violation. An unlisted `raise` in an RPC handler is
+uncaught — including after a `yield` that already sent the RPC reply (the
+caller keeps the first reply).
 
 `entrypoint`, `operation`, and `flow_id` come from the handler scope.
 `publish_exception` takes only the exception and stamps the same way. Outside a
@@ -213,26 +216,52 @@ the registry and from any alerting built on top of it.
 
 ## Controlled failures
 
-### `rpc_error` — expected failures with a stable code
+### Declared RPC client errors — `@rpc(errors=…)` and `rpc_error`
 
 **When:** The caller did something wrong or hit a business rule (bad input,
 not found, conflict). You want a **controlled** failure the client can branch
-on — not an uncaught exception / `INTERNAL_ERROR`.
+on — not an uncaught exception / `INTERNAL_ERROR` — and a catalogue of possible
+`RpcClientError.code` values on the Registry.
 
-**Server** — return `rpc_error(code, message)` instead of raising:
+**Server** — put a `code` on each domain exception class, list the types on the
+decorator, and raise (or return `rpc_error` with the same code):
 
 ```python
 from kontiki.messaging import rpc, rpc_error
 
-@rpc
+class ItemNotFound(Exception):
+    code = "NOT_FOUND"
+
+class UserInactive(Exception):
+    code = "USER_INACTIVE"
+
+@rpc(errors=[ItemNotFound, UserInactive])
 async def get_user(self, user_id):
     user = await self.delegate.find(user_id)
     if user is None:
-        return rpc_error("NOT_FOUND", f"No user {user_id}")
+        raise ItemNotFound(f"No user {user_id}")
     if not user.active:
         return rpc_error("USER_INACTIVE", "User is inactive")
     return user
 ```
+
+`raise` of a listed type (or a subclass of a listed type; closest listed MRO
+wins) becomes `RpcClientError` with that class `code` and `str(exception)`.
+It is not reported as uncaught. `rpc_error` stays equivalent when the code is
+in the list (or is framework `INVALID_ARGUMENT`). Omit `errors=` to keep the
+legacy path: every `raise` is a server error, and `rpc_error` is ungated.
+`errors=[]` means no business client codes: listed raises never map, and a
+business `rpc_error` is a contract violation.
+
+Declared classes are checked when the decorator runs: each entry must be an
+`Exception` subclass with a non-empty string `code` (inherited OK), codes must
+be unique in the list, and must not use reserved framework codes
+(`INVALID_ARGUMENT`, `INTERNAL_ERROR`, `RPC_TIMEOUT`). Otherwise the service
+module fails to load.
+
+Registration exports `"errors": ["NOT_FOUND", …]` in declaration order
+(`[]` when empty; key absent when `errors=` is omitted). Consumers union that
+list with framework client code `INVALID_ARGUMENT`.
 
 **Client** — catch `RpcClientError` and switch on `e.code`:
 
@@ -250,19 +279,24 @@ except RpcClientError as e:
         raise PermissionError(e.message)
     raise  # unknown client code — fail closed
 except RpcServerError as e:
-    # Unexpected: bug, dependency down → e.code often INTERNAL_ERROR
-    # Logged/reported server-side; retry or surface 502
+    # Unexpected: bug, dependency down, or undeclared rpc_error under a gate
+    # → e.code often INTERNAL_ERROR. Logged/reported server-side; retry or 502
     raise
 ```
 
 | Path | How | Client sees | Registry uncaught? |
 |------|-----|-------------|--------------------|
-| Business / validation | `return rpc_error("CODE", "…")` | `RpcClientError` + `e.code` | No |
-| Unexpected bug | `raise …` (unhandled) | `RpcServerError` / `INTERNAL_ERROR` | Yes (if enabled) |
+| Listed `raise` / allowed `rpc_error` | `@rpc(errors=[…])` | `RpcClientError` + `e.code` | No |
+| Typed-arg validation | bad annotated kwargs | `RpcClientError` / `INVALID_ARGUMENT` | No |
+| Undeclared `rpc_error` with `errors=` list | gate | `RpcServerError` / `INTERNAL_ERROR` | Yes (if enabled) |
+| Unexpected bug / unlisted `raise` | `raise …` | `RpcServerError` / `INTERNAL_ERROR` | Yes (if enabled) |
 
-**Gotcha:** Raising a domain exception without mapping still becomes a **server**
-error. Use `rpc_error` for anything the caller is expected to handle. Keep codes
-stable (`NOT_FOUND`, `VALIDATION_ERROR`, …) — they are your RPC API contract.
+**Gotcha:** Raising a domain exception that is not in **this** method’s
+`errors=` list is still a **server** error — mapping is per entrypoint, not
+global. Re-raising an `RpcClientError` from a nested call does not become a
+client error for the outer RPC unless `RpcClientError` itself is listed.
+`@http(errors=)` remains OpenAPI documentation beside `http_error_handlers`;
+it is not the same contract as `@rpc(errors=)`.
 
 ### RPC `yield` — respond then continue on this instance
 
@@ -276,7 +310,10 @@ value as the RPC reply, then resumes the handler body. The continuation stays
 in the same handler scope.
 
 ```python
-@rpc
+class BadInput(Exception):
+    code = "BAD_INPUT"
+
+@rpc(errors=[BadInput])
 async def push(self, source_uri, dest_url):
     if not source_uri:
         yield rpc_error("BAD_INPUT", "source_uri required")
@@ -289,9 +326,10 @@ async def push(self, source_uri, dest_url):
 | Path | Caller sees | Continuation |
 |------|-------------|--------------|
 | `yield` success value | That result | Runs after the reply |
-| `yield rpc_error(...)` | `RpcClientError` | Skipped |
-| `raise` before `yield` | `RpcServerError` / `INTERNAL_ERROR` | — |
-| `raise` after `yield` | Reply already sent | Stops; exception reported if enabled |
+| `yield rpc_error(...)` (allowed code) | `RpcClientError` | Skipped |
+| listed `raise` before `yield` | `RpcClientError` | — |
+| unlisted `raise` before `yield` | `RpcServerError` / `INTERNAL_ERROR` | — |
+| `raise` after `yield` (listed or not) | Reply already sent | Stops; exception reported if enabled |
 | Second `yield` | First value only | Treated as continuation failure |
 
 **Gotcha:** The `yield` unblocks the caller; it does not free the event loop.

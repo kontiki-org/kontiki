@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from kontiki.delegate import ServiceDelegate
 from kontiki.messaging import Messenger, on_event, rpc, rpc_error
-from kontiki.messaging.publisher.rpc import RpcProxy
+from kontiki.messaging.publisher.rpc import RpcClientError, RpcProxy
 from kontiki.registry import degraded_on
 from kontiki.task.task import task
 from kontiki.web import http
@@ -38,6 +38,36 @@ class ScalarEcho(BaseModel):
 
 class TestHttpExampleError(Exception):
     pass
+
+
+class AppError(Exception):
+    code = "APP"
+
+
+class ItemNotFound(AppError):
+    code = "NOT_FOUND"
+
+
+class MissingItem(ItemNotFound):
+    pass
+
+
+class Conflict(Exception):
+    code = "CONFLICT"
+
+
+def _rpc_client_error_exception(exception, message):
+    if exception == "ItemNotFound":
+        return ItemNotFound(message)
+    if exception == "AppError":
+        return AppError(message)
+    if exception == "MissingItem":
+        return MissingItem(message)
+    if exception == "RuntimeError":
+        return RuntimeError(message)
+    if exception == "RpcClientError":
+        return RpcClientError("peer", "NOT_FOUND", "gone")
+    raise RuntimeError(f"unknown test exception {exception!r}")
 
 
 class TestService:
@@ -96,6 +126,79 @@ class TestService:
         if pause_seconds:
             await asyncio.sleep(pause_seconds)
         await self.messenger.publish("rpc_yield_continued", {"status": "done"})
+
+    @rpc(errors=[ItemNotFound])
+    async def rpc_errors_declared(
+        self,
+        item_id: str | None = None,
+        action=None,
+        exception=None,
+        message=None,
+        error_code=None,
+    ):
+        if action == "raise":
+            raise _rpc_client_error_exception(exception, message)
+        if action == "rpc_error":
+            return rpc_error(error_code, message)
+        if item_id == "ok":
+            return "ok"
+        raise RuntimeError(f"unexpected rpc_errors_declared call: {item_id!r}")
+
+    @rpc(errors=[])
+    async def rpc_errors_empty(
+        self,
+        item_id: str | None = None,
+        action=None,
+        exception=None,
+        message=None,
+        error_code=None,
+    ):
+        if action == "raise":
+            raise _rpc_client_error_exception(exception, message)
+        if action == "rpc_error":
+            return rpc_error(error_code, message)
+        raise RuntimeError(f"unexpected rpc_errors_empty call: {item_id!r}")
+
+    @rpc
+    async def rpc_errors_omitted(self, action=None, exception=None, message=None):
+        if action == "raise":
+            raise _rpc_client_error_exception(exception, message)
+        raise RuntimeError("unexpected rpc_errors_omitted call")
+
+    @rpc(errors=[AppError, ItemNotFound])
+    async def rpc_errors_mro(self, action=None, exception=None, message=None):
+        if action == "raise":
+            raise _rpc_client_error_exception(exception, message)
+        raise RuntimeError("unexpected rpc_errors_mro call")
+
+    @rpc(errors=[AppError])
+    async def rpc_errors_mro_base(self, action=None, exception=None, message=None):
+        if action == "raise":
+            raise _rpc_client_error_exception(exception, message)
+        raise RuntimeError("unexpected rpc_errors_mro_base call")
+
+    @rpc(errors=[MissingItem])
+    async def rpc_errors_inherited(self, action=None, exception=None, message=None):
+        if action == "raise":
+            raise _rpc_client_error_exception(exception, message)
+        raise RuntimeError("unexpected rpc_errors_inherited call")
+
+    @rpc(errors=[ItemNotFound])
+    async def rpc_errors_nested(self, action=None, exception=None, message=None):
+        if action == "raise":
+            raise _rpc_client_error_exception(exception, message)
+        raise RuntimeError("unexpected rpc_errors_nested call")
+
+    @rpc(errors=[ItemNotFound])
+    async def rpc_errors_yield(
+        self, action=None, exception=None, message=None, yield_value=None
+    ):
+        if action == "raise_before":
+            raise _rpc_client_error_exception(exception, message)
+        if action == "raise_after":
+            yield yield_value
+            raise _rpc_client_error_exception(exception, message)
+        raise RuntimeError("unexpected rpc_errors_yield call")
 
     # ------------------------------------------------------------
     # Events
@@ -290,6 +393,14 @@ class RegistryTestService:
     async def return_rpc_error(self):
         return rpc_error("CLIENT", "rpc error")
 
+    @rpc(errors=[ItemNotFound])
+    async def raise_mapped_rpc_error(self):
+        raise ItemNotFound("No item missing")
+
+    @rpc(errors=[ItemNotFound])
+    async def return_undeclared_rpc_error(self):
+        return rpc_error("UNKNOWN", "undeclared")
+
     @degraded_on
     def is_degraded(self):
         return self.delegate.is_degraded()
@@ -319,6 +430,14 @@ class MessagingContractsCatalogService:
     @rpc
     async def return_rpc_error(self):
         return rpc_error("CLIENT", "rpc error")
+
+    @rpc(errors=[])
+    async def rpc_errors_empty(self):
+        return None
+
+    @rpc(errors=[ItemNotFound, Conflict])
+    async def rpc_errors_declared(self, item_id: str):
+        return item_id
 
     @on_event("typed_job_event")
     async def on_typed_job_event(self, payload: TypedJob):

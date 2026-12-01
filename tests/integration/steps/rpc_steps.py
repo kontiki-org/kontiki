@@ -44,6 +44,7 @@ def step_call_rpc_method(context, rpc_method):
         context.rpc_method = rpc_method
         context.rpc_params = params
         context.rpc_service_name = service_name
+        context.rpc_error_type = None
         context.result = context.runner.call(service_name, rpc_method, **params)
         if (
             getattr(context, "active_suite_tag", None) == "registry"
@@ -51,6 +52,7 @@ def step_call_rpc_method(context, rpc_method):
         ):
             capture_registry_test_exception_timestamp(context)
     except RpcError as e:
+        context.rpc_error_type = type(e).__name__
         context.code = e.code
         context.message = e.message
         context.result = None
@@ -63,10 +65,12 @@ def step_call_rpc_method_with_headers(context, rpc_method):
     headers = params.get("headers", params)
 
     try:
+        context.rpc_error_type = None
         context.result = context.runner.call(
             "TestService", rpc_method, extra_headers=headers
         )
     except RpcError as e:
+        context.rpc_error_type = type(e).__name__
         context.code = e.code
         context.message = e.message
         context.result = None

@@ -20,8 +20,12 @@ Feature: Automatic uncaught exception reporting
     uses the same stamp.
 
     Mapped HTTP errors (errors= on @http), HTTP error
-    responses (HTTPException), and explicit rpc_error
-    returns are not uncaught exceptions and are not reported.
+    responses (HTTPException), explicit rpc_error
+    returns, and RPC raises mapped by @rpc(errors=) are not
+    uncaught exceptions and are not reported. An rpc_error
+    whose code is outside a declared errors= list is a
+    contract violation: INTERNAL_ERROR to the caller, and a
+    reported exception.
 
     Event reporting is covered by unit tests in v1 (no simple
     AMQP publisher in the @registry harness).
@@ -398,6 +402,144 @@ Feature: Automatic uncaught exception reporting
         Then the registry service should return the result
             """
             []
+            """
+
+    Scenario: a listed RPC raise is not reported when report_uncaught_exceptions is true
+        Given the registry test service is running with the following configuration
+            """
+            kontiki:
+              amqp:
+                url: amqp://guest:guest@localhost/
+              registration:
+                disable: false
+                delay: 0
+              heartbeat:
+                interval: 2
+
+            logging:
+              version: 1
+              disable_existing_loggers: True
+              formatters:
+                default:
+                  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s - %(filename)s:%(lineno)d"
+              handlers:
+                console:
+                  class: logging.StreamHandler
+                  formatter: default
+                  level: DEBUG
+              loggers:
+                kontiki:
+                  handlers: ["console"]
+                  level: DEBUG
+                  propagate: False
+              root:
+                handlers: ["console"]
+                level: DEBUG
+            """
+        When I call the raise_mapped_rpc_error method with the following parameters
+            """
+            {}
+            """
+        Then the call raises RpcClientError
+            """
+            {
+                "code": "NOT_FOUND",
+                "message": "No item missing"
+            }
+            """
+        When I call the get_filtered_exceptions method with the following parameters
+            """
+            {
+                "filter_field": "instance_id",
+                "value": "[REGISTRY_TEST_INSTANCE_ID]"
+            }
+            """
+        Then the registry service should return the result
+            """
+            []
+            """
+
+    Scenario: an undeclared rpc_error is reported as a contract violation
+        Given the registry test service is running with the following configuration
+            """
+            kontiki:
+              amqp:
+                url: amqp://guest:guest@localhost/
+              registration:
+                disable: false
+                delay: 0
+              heartbeat:
+                interval: 2
+
+            logging:
+              version: 1
+              disable_existing_loggers: True
+              formatters:
+                default:
+                  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s - %(filename)s:%(lineno)d"
+              handlers:
+                console:
+                  class: logging.StreamHandler
+                  formatter: default
+                  level: DEBUG
+              loggers:
+                kontiki:
+                  handlers: ["console"]
+                  level: DEBUG
+                  propagate: False
+              root:
+                handlers: ["console"]
+                level: DEBUG
+            """
+        When I call the return_undeclared_rpc_error method with the following parameters
+            """
+            {}
+            """
+        Then the call raises RpcServerError
+            """
+            {
+                "code": "INTERNAL_ERROR",
+                "message": "Undeclared RPC client error code UNKNOWN"
+            }
+            """
+        Then the registry should publish the registry.exception.recorded event with the following payload
+            """
+            {
+                "service_name": "RegistryTestService",
+                "instance_id": "[REGISTRY_TEST_INSTANCE_ID]",
+                "exception_type": "RuntimeError",
+                "message": "Undeclared RPC client error code UNKNOWN",
+                "timestamp": "[TIMESTAMP]",
+                "flow_id": "[FLOW_ID]",
+                "hop_id": "[HOP_ID]",
+                "exception_id": "[EXCEPTION_ID]",
+                "entrypoint": "rpc",
+                "operation": "return_undeclared_rpc_error"
+            }
+            """
+        When I call the get_filtered_exceptions method with the following parameters
+            """
+            {
+                "filter_field": "instance_id",
+                "value": "[REGISTRY_TEST_INSTANCE_ID]"
+            }
+            """
+        Then the registry service should return the result
+            """
+            [
+                {
+                    "service_name": "RegistryTestService",
+                    "instance_id": "[REGISTRY_TEST_INSTANCE_ID]",
+                    "exception_type": "RuntimeError",
+                    "message": "Undeclared RPC client error code UNKNOWN",
+                    "timestamp": "[TIMESTAMP]",
+                    "flow_id": "[FLOW_ID]",
+                    "hop_id": "[HOP_ID]",
+                    "exception_id": "[EXCEPTION_ID]",
+                    "entrypoint": "rpc",
+                    "operation": "return_undeclared_rpc_error"
+                }
+            ]
             """
 
     # ------------------------------------------------------------
