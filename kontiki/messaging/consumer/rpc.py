@@ -10,7 +10,6 @@ from kontiki.messaging.rpc import RpcErrorType, RpcReturn
 from kontiki.runtime.handler_scope import enter_handler_scope, reset_handler_scope
 from kontiki.utils import log
 
-
 RESERVED_RPC_ERROR_CODES = frozenset(
     {"INVALID_ARGUMENT", "INTERNAL_ERROR", "RPC_TIMEOUT"}
 )
