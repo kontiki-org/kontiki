@@ -93,6 +93,11 @@ def _entrypoint_matches(actual, expected):
             return False
     elif "payload_schema" in actual:
         return False
+    if "errors" in expected:
+        if actual.get("errors") != expected.get("errors"):
+            return False
+    elif "errors" in actual:
+        return False
     return True
 
 

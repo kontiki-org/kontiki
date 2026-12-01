@@ -11,11 +11,44 @@ from kontiki.runtime.handler_scope import enter_handler_scope, reset_handler_sco
 from kontiki.utils import log
 
 
-def rpc(_func=None, *, include_headers=False):
+RESERVED_RPC_ERROR_CODES = frozenset(
+    {"INVALID_ARGUMENT", "INTERNAL_ERROR", "RPC_TIMEOUT"}
+)
+
+
+def rpc(_func=None, *, include_headers=False, errors=None):
+    def check_declared_errors(name, declared):
+        codes = set()
+        for error_cls in declared:
+            if not (inspect.isclass(error_cls) and issubclass(error_cls, Exception)):
+                raise TypeError(
+                    f"@rpc {name}: errors entry {error_cls!r} is not an "
+                    "Exception class"
+                )
+            code = error_cls.code
+            if not isinstance(code, str) or not code:
+                raise TypeError(
+                    f"@rpc {name}: {error_cls.__name__} must define a non-empty "
+                    "string class attribute 'code'"
+                )
+            if code in RESERVED_RPC_ERROR_CODES:
+                raise ValueError(
+                    f"@rpc {name}: {error_cls.__name__}.code {code!r} is reserved "
+                    "by the framework"
+                )
+            if code in codes:
+                raise ValueError(f"@rpc {name}: duplicate error code {code!r}")
+            codes.add(code)
+
     def decorator(handler):
+        declared = None
+        if errors is not None:
+            declared = tuple(errors)
+            check_declared_errors(handler.__name__, declared)
         handler._rpc_endpoint = {
             "name": handler.__name__,
             "include_headers": include_headers,
+            "errors": declared,
         }
         return handler
 
@@ -43,7 +76,15 @@ def _as_rpc_return(response_data):
 
 class RpcTask:
     def __init__(
-        self, name, task, container, reply_exchange, queue, serializer, include_headers
+        self,
+        name,
+        task,
+        container,
+        reply_exchange,
+        queue,
+        serializer,
+        include_headers,
+        errors=None,
     ):
         self.container = container
         self.task = task
@@ -53,6 +94,10 @@ class RpcTask:
         self.name = name
         self.serializer = serializer
         self.include_headers = include_headers
+        self.errors = errors
+        self.error_codes = None
+        if errors is not None:
+            self.error_codes = frozenset(error_cls.code for error_cls in errors)
         self._consumer_tag = None
 
     async def stop_accepting(self):
@@ -104,6 +149,32 @@ class RpcTask:
 
         return new_args, new_kwargs
 
+    def _declared_error(self, exception):
+        if self.errors is None:
+            return None
+        for cls in type(exception).__mro__:
+            if cls in self.errors:
+                return cls
+        return None
+
+    async def _gate_client_error(self, response_data):
+        if self.error_codes is None:
+            return response_data
+        if response_data.error_type != RpcErrorType.CLIENT:
+            return response_data
+        code = response_data.error_code
+        if code == "INVALID_ARGUMENT" or code in self.error_codes:
+            return response_data
+        violation = RuntimeError(f"Undeclared RPC client error code {code}")
+        log.error("RPC method %s: %s", self.name, violation)
+        await self.container.report_uncaught_exception(violation)
+        return RpcReturn(
+            success=False,
+            message=str(violation),
+            error_type=RpcErrorType.SERVER,
+            error_code="INTERNAL_ERROR",
+        )
+
     async def _publish_reply(self, message, cid, response_data):
         if not message.reply_to:
             return
@@ -148,7 +219,9 @@ class RpcTask:
 
                 async def send_reply(response_data):
                     nonlocal reply_sent
-                    response_data = _as_rpc_return(response_data)
+                    response_data = await self._gate_client_error(
+                        _as_rpc_return(response_data)
+                    )
                     try:
                         await self._publish_reply(message, cid, response_data)
                     except Exception as e:
@@ -208,6 +281,16 @@ class RpcTask:
                     await send_reply(response_data)
 
                 except Exception as e:
+                    declared = None if reply_sent else self._declared_error(e)
+                    if declared is not None:
+                        log.warning(
+                            "Declared RPC client error in %s: %s [%s]",
+                            self.name,
+                            e,
+                            declared.code,
+                        )
+                        await send_reply(rpc_error(declared.code, str(e)))
+                        return
                     msg = "Error while processing RPC method %s: %s"
                     log.error(msg, self.name, e, exc_info=True)
                     await self.container.report_uncaught_exception(e)

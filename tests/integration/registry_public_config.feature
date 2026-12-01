@@ -97,6 +97,14 @@ Feature: Registration exports only the top-level public mapping
                     },
                     {
                         "type": "rpc",
+                        "name": "raise_mapped_rpc_error",
+                        "handler": "raise_mapped_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
+                    },
+                    {
+                        "type": "rpc",
                         "name": "raise_uncaught_exception",
                         "handler": "raise_uncaught_exception"
                     },
@@ -109,6 +117,14 @@ Feature: Registration exports only the top-level public mapping
                         "type": "rpc",
                         "name": "return_rpc_error",
                         "handler": "return_rpc_error"
+                    },
+                    {
+                        "type": "rpc",
+                        "name": "return_undeclared_rpc_error",
+                        "handler": "return_undeclared_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
                     },
                     {
                         "type": "rpc",
@@ -166,6 +182,14 @@ Feature: Registration exports only the top-level public mapping
                                 },
                                 {
                                     "type": "rpc",
+                                    "name": "raise_mapped_rpc_error",
+                                    "handler": "raise_mapped_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
+                                },
+                                {
+                                    "type": "rpc",
                                     "name": "raise_uncaught_exception",
                                     "handler": "raise_uncaught_exception"
                                 },
@@ -178,6 +202,14 @@ Feature: Registration exports only the top-level public mapping
                                     "type": "rpc",
                                     "name": "return_rpc_error",
                                     "handler": "return_rpc_error"
+                                },
+                                {
+                                    "type": "rpc",
+                                    "name": "return_undeclared_rpc_error",
+                                    "handler": "return_undeclared_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
                                 },
                                 {
                                     "type": "rpc",
@@ -266,6 +298,14 @@ Feature: Registration exports only the top-level public mapping
                     },
                     {
                         "type": "rpc",
+                        "name": "raise_mapped_rpc_error",
+                        "handler": "raise_mapped_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
+                    },
+                    {
+                        "type": "rpc",
                         "name": "raise_uncaught_exception",
                         "handler": "raise_uncaught_exception"
                     },
@@ -278,6 +318,14 @@ Feature: Registration exports only the top-level public mapping
                         "type": "rpc",
                         "name": "return_rpc_error",
                         "handler": "return_rpc_error"
+                    },
+                    {
+                        "type": "rpc",
+                        "name": "return_undeclared_rpc_error",
+                        "handler": "return_undeclared_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
                     },
                     {
                         "type": "rpc",
@@ -342,6 +390,14 @@ Feature: Registration exports only the top-level public mapping
                                 },
                                 {
                                     "type": "rpc",
+                                    "name": "raise_mapped_rpc_error",
+                                    "handler": "raise_mapped_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
+                                },
+                                {
+                                    "type": "rpc",
                                     "name": "raise_uncaught_exception",
                                     "handler": "raise_uncaught_exception"
                                 },
@@ -354,6 +410,14 @@ Feature: Registration exports only the top-level public mapping
                                     "type": "rpc",
                                     "name": "return_rpc_error",
                                     "handler": "return_rpc_error"
+                                },
+                                {
+                                    "type": "rpc",
+                                    "name": "return_undeclared_rpc_error",
+                                    "handler": "return_undeclared_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
                                 },
                                 {
                                     "type": "rpc",
@@ -453,6 +517,14 @@ Feature: Registration exports only the top-level public mapping
                     },
                     {
                         "type": "rpc",
+                        "name": "raise_mapped_rpc_error",
+                        "handler": "raise_mapped_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
+                    },
+                    {
+                        "type": "rpc",
                         "name": "raise_uncaught_exception",
                         "handler": "raise_uncaught_exception"
                     },
@@ -465,6 +537,14 @@ Feature: Registration exports only the top-level public mapping
                         "type": "rpc",
                         "name": "return_rpc_error",
                         "handler": "return_rpc_error"
+                    },
+                    {
+                        "type": "rpc",
+                        "name": "return_undeclared_rpc_error",
+                        "handler": "return_undeclared_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
                     },
                     {
                         "type": "rpc",
@@ -529,6 +609,14 @@ Feature: Registration exports only the top-level public mapping
                                 },
                                 {
                                     "type": "rpc",
+                                    "name": "raise_mapped_rpc_error",
+                                    "handler": "raise_mapped_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
+                                },
+                                {
+                                    "type": "rpc",
                                     "name": "raise_uncaught_exception",
                                     "handler": "raise_uncaught_exception"
                                 },
@@ -541,6 +629,14 @@ Feature: Registration exports only the top-level public mapping
                                     "type": "rpc",
                                     "name": "return_rpc_error",
                                     "handler": "return_rpc_error"
+                                },
+                                {
+                                    "type": "rpc",
+                                    "name": "return_undeclared_rpc_error",
+                                    "handler": "return_undeclared_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
                                 },
                                 {
                                     "type": "rpc",
@@ -637,6 +733,14 @@ Feature: Registration exports only the top-level public mapping
                     },
                     {
                         "type": "rpc",
+                        "name": "raise_mapped_rpc_error",
+                        "handler": "raise_mapped_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
+                    },
+                    {
+                        "type": "rpc",
                         "name": "raise_uncaught_exception",
                         "handler": "raise_uncaught_exception"
                     },
@@ -649,6 +753,14 @@ Feature: Registration exports only the top-level public mapping
                         "type": "rpc",
                         "name": "return_rpc_error",
                         "handler": "return_rpc_error"
+                    },
+                    {
+                        "type": "rpc",
+                        "name": "return_undeclared_rpc_error",
+                        "handler": "return_undeclared_rpc_error",
+                        "errors": [
+                            "NOT_FOUND"
+                        ]
                     },
                     {
                         "type": "rpc",
@@ -706,6 +818,14 @@ Feature: Registration exports only the top-level public mapping
                                 },
                                 {
                                     "type": "rpc",
+                                    "name": "raise_mapped_rpc_error",
+                                    "handler": "raise_mapped_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
+                                },
+                                {
+                                    "type": "rpc",
                                     "name": "raise_uncaught_exception",
                                     "handler": "raise_uncaught_exception"
                                 },
@@ -718,6 +838,14 @@ Feature: Registration exports only the top-level public mapping
                                     "type": "rpc",
                                     "name": "return_rpc_error",
                                     "handler": "return_rpc_error"
+                                },
+                                {
+                                    "type": "rpc",
+                                    "name": "return_undeclared_rpc_error",
+                                    "handler": "return_undeclared_rpc_error",
+                                    "errors": [
+                                        "NOT_FOUND"
+                                    ]
                                 },
                                 {
                                     "type": "rpc",

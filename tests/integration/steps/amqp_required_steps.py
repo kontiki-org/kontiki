@@ -37,6 +37,8 @@ def step_start_service_with_config(context):
 
 @then("the service is not running")
 def step_service_is_not_running(context):
-    manager = context.amqp_required_manager
+    manager = getattr(context, "rpc_client_errors_setup_manager", None)
+    if manager is None:
+        manager = context.amqp_required_manager
     assert manager is not None, "No service was started."
     manager.wait_for_exit(timeout=10)
