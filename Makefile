@@ -3,7 +3,7 @@
 	integration-test integration-test-single integration-test-multi \
 	integration-test-task integration-test-registry \
 	integration-test-service-name integration-test-amqp-required \
-	integration-test-http-disable \
+	integration-test-http-disable integration-test-session \
 	run-amqp down-amqp \
 	run-rpc-service run-rpc-example run-rpc-instance-example \
 	run-rpc-contracts-service run-rpc-contracts-inspect \
@@ -59,6 +59,7 @@ integration-test: run-amqp
 	@$(MAKE) integration-test-amqp-required
 	@$(MAKE) integration-test-amqp-disable
 	@$(MAKE) integration-test-http-disable
+	@$(MAKE) integration-test-session
 
 integration-test-single: run-amqp
 	@echo "Running integration tests (single_instance suite)..."
@@ -97,6 +98,10 @@ integration-test-amqp-disable: run-amqp
 integration-test-http-disable: run-amqp
 	@echo "Running integration tests (http_disable suite)..."
 	$(PY) -m behave tests/integration --tags @http_disable --stop --no-skipped
+
+integration-test-session: run-amqp
+	@echo "Running integration tests (session suite)..."
+	$(PY) -m behave tests/integration --tags @session --stop --no-skipped
 
 integration-test-tag: run-amqp
 		@echo "Running integration tests (amqp_required suite)..."

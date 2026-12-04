@@ -60,6 +60,40 @@ SERVICE_DEFINITIONS_BY_TAG = {
     "amqp_disable": [],
     "http_disable": [],
     "rpc_client_errors_setup": [],
+    "session": [
+        {
+            "name": "SessionCaller-1",
+            "service_class": "tests.integration.services.SessionCallerService",
+            "config_paths": [
+                "tests/integration/config.yaml",
+                "tests/integration/config_session_caller.yaml",
+            ],
+        },
+        {
+            "name": "SessionCaller-2",
+            "service_class": "tests.integration.services.SessionCallerService",
+            "config_paths": [
+                "tests/integration/config.yaml",
+                "tests/integration/config_session_caller.yaml",
+            ],
+        },
+        {
+            "name": "SessionPeer-1",
+            "service_class": "tests.integration.services.SessionPeerService",
+            "config_paths": [
+                "tests/integration/config.yaml",
+                "tests/integration/config_session_peer.yaml",
+            ],
+        },
+        {
+            "name": "SessionPeer-2",
+            "service_class": "tests.integration.services.SessionPeerService",
+            "config_paths": [
+                "tests/integration/config.yaml",
+                "tests/integration/config_session_peer.yaml",
+            ],
+        },
+    ],
 }
 EXCLUSIVE_SUITE_TAGS = list(SERVICE_DEFINITIONS_BY_TAG.keys())
 
@@ -116,6 +150,15 @@ class TaskMockService(MockService):
         self.event_manager.store_event(payload)
 
 
+class SessionReadyListener(MockService):
+    name = "SessionReadyListener"
+    event_manager = EventManager()
+
+    @on_event("session.instance.ready")
+    async def on_session_instance_ready(self, payload):
+        self.event_manager.store_event(payload)
+
+
 class RegistryEventListener(MockService):
     name = "RegistryEventListener"
     event_manager = EventManager()
@@ -159,6 +202,7 @@ def before_all(context):
     context.manager.add(TestMockService, config)
     context.manager.add(TaskMockService, config)
     context.manager.add(RegistryEventListener, config)
+    context.manager.add(SessionReadyListener, config)
     context.runner = MockServiceRunner(context.manager)
     context.runner.start()
     context.runner.ready_event.wait(timeout=10)

@@ -203,6 +203,7 @@ class Consumer:
                     self.container,
                     max_attempts=effective_max_attempts,
                     requeue=requeue,
+                    in_session=target_instance,
                 )
                 self.on_event_tasks.append(on_event_task)
                 log.debug("On event task registered for event: %s", event_type)

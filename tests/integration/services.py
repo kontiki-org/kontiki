@@ -475,3 +475,87 @@ class DatabaseOps:
     @http("/publish", "GET")
     async def publish(self, request):
         await self.messenger.publish("amqp_disable.probe", {})
+
+
+class SessionCallerDelegate(ServiceDelegate):
+    def __init__(self):
+        super().__init__()
+        self.events = []
+        self.session = None
+
+    async def start(self):
+        await self.container.messenger.publish(
+            "session.instance.ready",
+            {
+                "service_name": self.container.service_name,
+                "instance_id": str(self.container.instance_id),
+            },
+        )
+
+
+class SessionPeerDelegate(ServiceDelegate):
+    def __init__(self):
+        super().__init__()
+        self.events = []
+
+    async def start(self):
+        await self.container.messenger.publish(
+            "session.instance.ready",
+            {
+                "service_name": self.container.service_name,
+                "instance_id": str(self.container.instance_id),
+            },
+        )
+
+
+class SessionCallerService:
+    messenger = Messenger()
+    delegate = SessionCallerDelegate()
+
+    @rpc
+    async def open_and_publish(self, payload):
+        self.delegate.session = await self.messenger.open_session("session-peer")
+        await self.delegate.session.publish("work.step", payload)
+        return str(self.messenger.container.instance_id)
+
+    @rpc
+    async def publish_on_session(self, payload):
+        await self.delegate.session.publish("work.step", payload)
+        return str(self.messenger.container.instance_id)
+
+    @rpc
+    async def session_events(self):
+        return list(self.delegate.events)
+
+    @rpc
+    async def clear_session_events(self):
+        self.delegate.events = []
+        self.delegate.session = None
+        return "ok"
+
+    @rpc
+    async def get_current_session(self):
+        self.messenger.get_session()
+
+    @on_event("work.reply", in_session=True)
+    async def on_work_reply(self, payload):
+        self.delegate.events.append(payload)
+
+
+class SessionPeerService:
+    messenger = Messenger()
+    delegate = SessionPeerDelegate()
+
+    @on_event("work.step", in_session=True)
+    async def on_work_step(self, payload):
+        self.delegate.events.append(payload)
+        await self.messenger.get_session().publish("work.reply", payload)
+
+    @rpc
+    async def session_events(self):
+        return list(self.delegate.events)
+
+    @rpc
+    async def clear_session_events(self):
+        self.delegate.events = []
+        return "ok"

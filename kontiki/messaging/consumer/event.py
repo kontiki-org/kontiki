@@ -92,6 +92,7 @@ class OnEventTask:
         container,
         max_attempts=None,
         requeue=True,
+        in_session=False,
     ):
         self.event_type = event_type
         self.task = task
@@ -101,6 +102,7 @@ class OnEventTask:
         self.container = container
         self.max_attempts = max_attempts
         self.requeue = requeue
+        self.in_session = in_session
         self._consumer_tag = None
 
     async def stop_accepting(self):
@@ -140,6 +142,7 @@ class OnEventTask:
             self.event_type,
             headers=message.headers,
             work_in_flight=self.container.amqp_consumer.work_in_flight,
+            in_session=self.in_session,
         )
         try:
             try:

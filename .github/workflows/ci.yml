@@ -82,4 +82,5 @@ jobs:
           poetry run python -m behave tests/integration --tags @amqp_required --stop --no-skipped
           poetry run python -m behave tests/integration --tags @amqp_disable --stop --no-skipped
           poetry run python -m behave tests/integration --tags @http_disable --stop --no-skipped
+          poetry run python -m behave tests/integration --tags @session --stop --no-skipped
 

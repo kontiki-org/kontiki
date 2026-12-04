@@ -178,14 +178,21 @@ HTTP entrypoints are a **built-in façade**: they let you expose and document a 
 
 ## Sessions (targeted events)
 
-To send events to a **specific service instance** without managing reply_to and instance ids yourself:
+A session pairs two instances. Events on that session reach the peer instance chosen by the handshake, and a reply reaches the instance that sent the event.
 
 1. **Open a session** : `session = await messenger.open_session("ServiceName")` or
    `await messenger.open_session(peer="ui_gateway")` (resolves `kontiki.peers.…`).
-   This performs an internal RPC handshake and returns an `EventSession`.
-2. **Publish in session** : `await session.publish("event_type", payload)`. Events are routed to that instance and carry a session id in headers.
+   This performs an internal RPC handshake and returns an `EventSession`. The caller keeps this object for the first publish, and for a later publish it starts on its own.
+2. **Publish in session** : `await session.publish("event_type", payload)`. The event is routed to that instance and carries a `session_id` header.
+3. **Reply** : inside `@on_event(..., in_session=True)`, `messenger.get_session()` returns an `EventSession` toward the sender, with the same `session_id`. The call is synchronous and performs no RPC. `publish` routes to that sender instance.
 
-Handlers that should receive session-scoped events use `@on_event("event_type", in_session=True, include_headers=True)`.
+`get_session()` raises `RuntimeError` when the current handler is not a session event. The handler context lasts until the handler returns, including a long await. To publish after the handler returns, keep the `EventSession` returned by `get_session()`.
+
+Several exchanges can share the same pair of instances. The payload carries the business id that distinguishes them. The session identifies the two processes.
+
+If a process exits, its `in_session` queue exits with it. Later events on that session are lost. Open a new session.
+
+Handlers that receive session events use `@on_event("event_type", in_session=True)`.
 
 ---
 
@@ -346,6 +353,6 @@ Kontiki ships with lightweight testing utilities under `kontiki.testing` to help
 
 For Behave integration tests using these helpers, see this repository's suite in `tests/integration/` and run:
 
-- `make integration-test` (runs `@single_instance`, `@multi_instance`, `@task_service`, `@task_config_service`, `@registry`, `@service_name`, `@logging`, `@amqp_required`, and `@http_disable`)
+- `make integration-test` (runs `@single_instance`, `@multi_instance`, `@task_service`, `@task_config_service`, `@registry`, `@service_name`, `@logging`, `@amqp_required`, `@http_disable`, and `@session`)
 
 The suite covers RPC, events, tasks, registry, and multi-instance config merge (e.g. separate HTTP ports in complementary config files, without conflicting leaf keys).
