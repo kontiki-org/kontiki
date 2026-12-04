@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-04
+
 - **New**: `messenger.get_session()` continues the session of the event being handled. Inside `@on_event(..., in_session=True)` it returns an `EventSession` toward the sender with the same `session_id`, synchronously and with no RPC. `open_session` is unchanged. Outside a session event, `get_session()` raises `RuntimeError`. See `docs/features.md` (Sessions) and `docs/advanced-features.md` (`in_session`).
 
 ## [2.6.0] - 2026-12-01
