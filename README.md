@@ -57,7 +57,8 @@ common model; they are not the default for everyday needs.
 - **Design interactions as messages**: RPC for request/reply; events for async
   work. On `@on_event`, delivery is explicit — **default** (one instance per
   message, competing consumers), **`broadcast=True`** (every instance),
-  **`in_session=True`** (one pinned instance via a session).
+  **`in_session=True`** (one pinned instance via a session; `get_session()`
+  replies to the instance that sent the event).
 - **Route by `event_type`**: the event name is the routing contract; deployment
   identity (`kontiki.service_name`, `kontiki.peers`) and environment-specific
   names live in config, not in code.
@@ -83,6 +84,7 @@ feature-by-feature reference, see `docs/features.md`.
 | One instance handles an event | default `@on_event` (competing consumers) |
 | Every instance handles it | `@on_event(..., broadcast=True)` |
 | One pinned instance | `@on_event(..., in_session=True)` + `open_session` |
+| Reply to the session sender | `get_session()` inside `@on_event(..., in_session=True)` |
 | RPC to one process | `call(..., instance_id=)` / `RpcProxy(..., instance_id=)` |
 | Route an event | explicit `event_type` |
 | Caller target from deploy config | `RpcProxy(..., peer="…")` / `open_session(peer="…")` → `kontiki.peers` |

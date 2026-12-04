@@ -15,6 +15,9 @@ class HandlerContext:
     operation: str | None
     flow_id: str | None
     hop_id: str | None
+    session_id: str | None = None
+    sender_service_name: str | None = None
+    sender_instance_id: str | None = None
 
 
 @dataclass
@@ -90,9 +93,25 @@ def current_flow_id():
     return ctx.flow_id
 
 
-def set_handler_context(kind, operation, flow_id, hop_id=None):
+def set_handler_context(
+    kind,
+    operation,
+    flow_id,
+    hop_id=None,
+    session_id=None,
+    sender_service_name=None,
+    sender_instance_id=None,
+):
     return _handler_context_var.set(
-        HandlerContext(kind=kind, operation=operation, flow_id=flow_id, hop_id=hop_id)
+        HandlerContext(
+            kind=kind,
+            operation=operation,
+            flow_id=flow_id,
+            hop_id=hop_id,
+            session_id=session_id,
+            sender_service_name=sender_service_name,
+            sender_instance_id=sender_instance_id,
+        )
     )
 
 
@@ -111,7 +130,9 @@ def set_flow_id(value):
     return value
 
 
-def enter_handler_scope(kind, operation, *, headers=None, work_in_flight=None):
+def enter_handler_scope(
+    kind, operation, *, headers=None, work_in_flight=None, in_session=False
+):
     inbound_flow = None
     inbound_hop = None
     if headers and kind not in ("http", "task"):
@@ -119,7 +140,23 @@ def enter_handler_scope(kind, operation, *, headers=None, work_in_flight=None):
         inbound_hop = headers.get(hop_id_header_name())
     flow_id = inbound_flow if inbound_flow else generate_flow_id()
 
-    context_token = set_handler_context(kind, operation, flow_id, hop_id=inbound_hop)
+    session_id = None
+    sender_service_name = None
+    sender_instance_id = None
+    if in_session and headers:
+        session_id = headers.get("session_id")
+        sender_service_name = headers.get("service_name")
+        sender_instance_id = headers.get("instance_id")
+
+    context_token = set_handler_context(
+        kind,
+        operation,
+        flow_id,
+        hop_id=inbound_hop,
+        session_id=session_id,
+        sender_service_name=sender_service_name,
+        sender_instance_id=sender_instance_id,
+    )
     if work_in_flight is not None:
         work_in_flight.begin()
     return ScopeToken(context_token=context_token, work_in_flight=work_in_flight)

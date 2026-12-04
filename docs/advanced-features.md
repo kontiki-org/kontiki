@@ -31,6 +31,7 @@ features** that are easy to miss and worth knowing early.
 | One handler, several exact types | `@on_event([...])` or config list |
 | Same binary, distinct RPC / registry identity | `kontiki.service_name` |
 | RPC / session peer from deployment config | `RpcProxy(..., peer="…")` / `open_session(peer="…")` → `kontiki.peers` |
+| Reply to the instance that sent the session event | `get_session()` inside `@on_event(..., in_session=True)` |
 | Tests on the bus | `kontiki.testing` |
 | Consistent logs / shared defaults | multi `--config` merge + `logging.directory` |
 | Uniform process entrypoint | `kontiki.runner.cli.run` |
@@ -811,10 +812,45 @@ sequenceDiagram
   B-->>B: forward to local client
 ```
 
+**Reply on the same session.** In the `@on_event(..., in_session=True)` handler,
+`messenger.get_session()` returns an `EventSession` toward the sender, with
+the same `session_id`. The call reads the handler context and performs no RPC.
+`publish` uses the key `event_type.{instance_id}`, so the other replicas of
+the sender do not receive the reply.
+
+The object from `open_session` carries the first publish and any later publish
+the initiator starts on its own. A reply to the event being handled uses
+`get_session()`. The context lasts until the handler returns. To publish after
+the handler returns, keep that `EventSession`.
+
+`get_session()` raises `RuntimeError` when the current handler is not a session event.
+
+Several exchanges can share the pair. The payload carries the business id (`ref`) that distinguishes them.
+
+```python
+# Peer — answer the instance that published work.step
+@on_event("work.step", in_session=True)
+async def on_step(self, payload):
+    await self.messenger.get_session().publish(
+        "work.reply",
+        {"ref": payload["ref"], "n": payload["n"]},
+    )
+
+
+# Caller — the next step, still on the same session
+@on_event("work.reply", in_session=True)
+async def on_reply(self, payload):
+    await self.messenger.get_session().publish(
+        "work.step",
+        {"ref": payload["ref"], "n": payload["n"] + 1},
+    )
+```
+
 **Gotcha:** `in_session` and `broadcast` cannot both be true. If the target
 instance dies, session publishes will not be picked up by another replica —
-the client must open a new session. The per-instance queue dies with the
-process.
+the client must open a new session. A reply is addressed to the sender
+instance of the event being handled; if that process is gone, the reply is
+lost the same way. The per-instance queue dies with the process.
 
 #### Targeted RPC — `instance_id=`
 

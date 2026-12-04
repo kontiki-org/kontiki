@@ -30,6 +30,7 @@ from kontiki.messaging.publisher.rpc import (
 from kontiki.messaging.publisher.session import EventSession
 from kontiki.messaging.rpc import RpcErrorType, RpcReturn
 from kontiki.messaging.serialization import Serializer
+from kontiki.runtime.handler_scope import current_handler_context
 from kontiki.utils import KONTIKI, log, setup_logger, validate_extra_headers
 
 
@@ -351,6 +352,26 @@ class Messenger(ServiceDelegate):
             service_name, KONTIKI_SESSION_OPEN_RPC
         )
         return EventSession(self, service_name, instance_id, session_id)
+
+    def get_session(self):
+        # Continue the session of the event being handled. No RPC: the
+        # session id and the sender identity are already on that message.
+        ctx = current_handler_context()
+        if (
+            ctx is None
+            or not ctx.session_id
+            or not ctx.sender_service_name
+            or not ctx.sender_instance_id
+        ):
+            raise RuntimeError(
+                "get_session() requires the current handler to be a session event"
+            )
+        return EventSession(
+            self,
+            ctx.sender_service_name,
+            ctx.sender_instance_id,
+            ctx.session_id,
+        )
 
     async def reconnect(self):
         if self.container and self.container.shutting_down:
