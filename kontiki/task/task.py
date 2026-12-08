@@ -3,7 +3,11 @@ from datetime import datetime
 
 from croniter import croniter
 
-from kontiki.configuration.parameter import get_parameter
+from kontiki.configuration.parameter import (
+    ConfigParameter,
+    ConfigParameterError,
+    get_parameter,
+)
 from kontiki.runtime.handler_scope import enter_handler_scope, reset_handler_scope
 from kontiki.utils import log
 
@@ -146,13 +150,33 @@ def resolve_task_cron(config, cron, use_config):
     return cron
 
 
-def task(interval=None, immediate=None, *, cron=None, use_config=False):
+def task_is_enabled(config, enabled_if_present):
+    if enabled_if_present is None:
+        return True
+    return not _config_key_absent(config, enabled_if_present)
+
+
+def task(
+    interval=None,
+    immediate=None,
+    *,
+    cron=None,
+    use_config=False,
+    enabled_if_present=None,
+):
     if interval is not None and cron is not None:
         raise ValueError("task(): 'interval' and 'cron' are mutually exclusive.")
     if interval is None and cron is None:
         raise ValueError("task(): pass interval or cron.")
     if use_config and cron is None:
         raise ValueError("task(): use_config=True only applies to cron.")
+    if enabled_if_present is not None and (
+        not isinstance(enabled_if_present, str) or not enabled_if_present.strip()
+    ):
+        raise ValueError(
+            "task(): enabled_if_present must be a config key, "
+            f"got {enabled_if_present!r}."
+        )
     if cron is not None:
         if not isinstance(cron, str) or not cron.strip():
             raise TypeError(
@@ -171,6 +195,7 @@ def task(interval=None, immediate=None, *, cron=None, use_config=False):
         immediate = cron is None
 
     def decorator(func):
+        func._task_enabled_if_present = enabled_if_present
         if cron is not None:
             func._task_cron = cron
             func._task_use_config = use_config
@@ -180,3 +205,11 @@ def task(interval=None, immediate=None, *, cron=None, use_config=False):
         return func
 
     return decorator
+
+
+def _config_key_absent(config, path):
+    try:
+        ConfigParameter(path).get(config)
+    except ConfigParameterError:
+        return True
+    return False

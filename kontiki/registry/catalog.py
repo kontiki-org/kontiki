@@ -7,7 +7,7 @@ from kontiki.configuration.parameter import (
 )
 from kontiki.messaging.consumer.event import normalize_event_types
 from kontiki.messaging.reconstruct import hint_json_schema
-from kontiki.task.task import resolve_task_cron, resolve_task_interval
+from kontiki.task.task import resolve_task_cron, resolve_task_interval, task_is_enabled
 
 _SKIP_PARAMS = frozenset({"self", "container", "_headers"})
 
@@ -152,10 +152,14 @@ def _task_entrypoints(container):
         container.service_cls, predicate=inspect.isfunction
     ):
         if "_task_cron" in method.__dict__:
+            if not task_is_enabled(container.config, method._task_enabled_if_present):
+                continue
             schedule = resolve_task_cron(
                 container.config, method._task_cron, method._task_use_config
             )
         elif "_task_interval" in method.__dict__:
+            if not task_is_enabled(container.config, method._task_enabled_if_present):
+                continue
             schedule = resolve_task_interval(container.config, method._task_interval)
         else:
             continue

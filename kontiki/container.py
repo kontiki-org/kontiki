@@ -22,7 +22,12 @@ from kontiki.messaging.publisher.messenger import Messenger
 from kontiki.registry.client.heartbeat_publisher import HeartbeatPublisher
 from kontiki.registry.client.registry_client import ServiceRegistryClient
 from kontiki.runtime.handler_scope import get_handler_ctx_fields
-from kontiki.task.task import Task, resolve_task_cron, resolve_task_interval
+from kontiki.task.task import (
+    Task,
+    resolve_task_cron,
+    resolve_task_interval,
+    task_is_enabled,
+)
 from kontiki.utils import log
 from kontiki.web.web import HttpServer
 
@@ -224,6 +229,13 @@ class ServiceContainer:
         for attr_name in dir(self.service_instance):
             attr = getattr(self.service_instance, attr_name)
             if hasattr(attr, "_task_cron"):
+                if not task_is_enabled(self.config, attr._task_enabled_if_present):
+                    log.info(
+                        "Skipping task %s, config key %s is missing.",
+                        attr.__name__,
+                        attr._task_enabled_if_present,
+                    )
+                    continue
                 cron = resolve_task_cron(
                     self.config, attr._task_cron, attr._task_use_config
                 )
@@ -233,6 +245,13 @@ class ServiceContainer:
                 self.tasks.append(task)
                 task.start()
             elif hasattr(attr, "_task_interval"):
+                if not task_is_enabled(self.config, attr._task_enabled_if_present):
+                    log.info(
+                        "Skipping task %s, config key %s is missing.",
+                        attr.__name__,
+                        attr._task_enabled_if_present,
+                    )
+                    continue
                 interval = resolve_task_interval(self.config, attr._task_interval)
                 immediate = attr._task_immediate
 

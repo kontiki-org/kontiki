@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **New**: `@task(..., enabled_if_present="app.feature")` arms the task only when that config key is in the YAML. The process starts, and the registry catalog does not list a task left out. Once the key is present, the interval or cron is resolved as usual: a missing or invalid schedule fails startup.
+
 ## [2.7.0] - 2026-12-04
 
 - **New**: `messenger.get_session()` continues the session of the event being handled. Inside `@on_event(..., in_session=True)` it returns an `EventSession` toward the sender with the same `session_id`, synchronously and with no RPC. `open_session` is unchanged. Outside a session event, `get_session()` raises `RuntimeError`. See `docs/features.md` (Sessions) and `docs/advanced-features.md` (`in_session`).
