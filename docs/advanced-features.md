@@ -970,6 +970,8 @@ Runnable example: `examples/task/` (`make run-task-service`).
 Interval config keys resolve as a string argument (see `@task` /
 `resolve_task_interval`). Cron expressions use `use_config=True` when the
 value comes from YAML (`@task(cron="app.backup.schedule", use_config=True)`).
+`enabled_if_present="app.feature"` arms the task only when that key is in the
+file. Once the key is present, a missing or invalid schedule fails startup.
 
 **Gotcha:** Invalid or missing config should fail loudly at startup — prefer
 that over silent fallbacks in production paths. Each replica runs the task:

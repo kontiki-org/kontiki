@@ -4,6 +4,8 @@ from unittest.mock import patch
 import pytest
 
 from kontiki.configuration.parameter import ConfigParameterError
+from kontiki.container import ServiceContainer
+from kontiki.registry.catalog import registration_entrypoints
 from kontiki.task.task import (
     Task,
     resolve_task_cron,
@@ -156,3 +158,149 @@ async def test_cron_loop_executes_after_sleep_then_waits_from_now():
 
     assert runs == ["tick"]
     assert sleeps == [10, 86400]
+
+
+def test_enabled_if_present_must_be_a_config_key():
+    with pytest.raises(ValueError, match="enabled_if_present"):
+        task(interval=10, enabled_if_present=True)
+    with pytest.raises(ValueError, match="enabled_if_present"):
+        task(interval=10, enabled_if_present="")
+    with pytest.raises(ValueError, match="enabled_if_present"):
+        task(interval=10, enabled_if_present="  ")
+
+
+def test_enabled_if_present_is_stored():
+    @task(interval=10, enabled_if_present="app.observer")
+    async def recover():
+        pass
+
+    @task(interval="app.interval")
+    async def poll():
+        pass
+
+    assert recover._task_enabled_if_present == "app.observer"
+    assert poll._task_enabled_if_present is None
+
+
+class _GatedTasks:
+    @task(
+        interval="app.observer.recover_interval_seconds",
+        immediate=False,
+        enabled_if_present="app.observer",
+    )
+    async def recover(self):
+        pass
+
+    @task(
+        cron="app.observer.schedule",
+        use_config=True,
+        enabled_if_present="app.observer",
+    )
+    async def backup(self):
+        pass
+
+
+class _LiteralGatedTask:
+    @task(interval=10, immediate=False, enabled_if_present="app.observer")
+    async def tick(self):
+        pass
+
+
+def _container(service_cls, config):
+    config["kontiki"] = {"amqp": {"disable": True}}
+    return ServiceContainer(
+        service_cls,
+        version="test",
+        config_paths=None,
+        disable_service_registration=True,
+        config=config,
+    )
+
+
+def _task_catalog(container):
+    return {
+        entry["handler"]: entry["schedule"]
+        for entry in registration_entrypoints(container)
+        if entry["type"] == "task"
+    }
+
+
+@pytest.mark.asyncio
+async def test_enabled_if_present_omits_the_task_when_the_block_is_missing():
+    container = _container(_GatedTasks, {})
+    await container.setup()
+    await container.start()
+    assert container.tasks == []
+    assert _task_catalog(container) == {}
+    await container.stop()
+
+
+@pytest.mark.asyncio
+async def test_enabled_if_present_arms_the_task_and_the_catalog():
+    container = _container(
+        _GatedTasks,
+        {
+            "app": {
+                "observer": {
+                    "recover_interval_seconds": 12,
+                    "schedule": "30 4 * * 1",
+                }
+            }
+        },
+    )
+    await container.setup()
+    await container.start()
+    armed = {
+        item.user_task.__name__: (item.interval, item.cron) for item in container.tasks
+    }
+    assert armed == {"recover": (12, None), "backup": (None, "30 4 * * 1")}
+    assert _task_catalog(container) == {"recover": 12, "backup": "30 4 * * 1"}
+    await container.stop()
+
+
+@pytest.mark.asyncio
+async def test_enabled_block_without_a_schedule_fails_startup():
+    container = _container(_GatedTasks, {"app": {"observer": {}}})
+    await container.setup()
+    try:
+        with pytest.raises(ConfigParameterError):
+            await container.start()
+    finally:
+        await container.stop()
+
+
+@pytest.mark.asyncio
+async def test_enabled_block_with_an_invalid_schedule_fails_startup():
+    container = _container(
+        _GatedTasks,
+        {
+            "app": {
+                "observer": {"schedule": "not a cron", "recover_interval_seconds": 12}
+            }
+        },
+    )
+    await container.setup()
+    try:
+        with pytest.raises(ValueError, match="5-field"):
+            await container.start()
+    finally:
+        await container.stop()
+
+
+@pytest.mark.asyncio
+async def test_literal_interval_runs_only_when_the_block_is_present():
+    absent = _container(_LiteralGatedTask, {})
+    await absent.setup()
+    await absent.start()
+    assert absent.tasks == []
+    assert _task_catalog(absent) == {}
+    await absent.stop()
+
+    present = _container(_LiteralGatedTask, {"app": {"observer": {}}})
+    await present.setup()
+    await present.start()
+    assert [(item.user_task.__name__, item.interval) for item in present.tasks] == [
+        ("tick", 10)
+    ]
+    assert _task_catalog(present) == {"tick": 10}
+    await present.stop()

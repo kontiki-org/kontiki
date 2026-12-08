@@ -204,6 +204,7 @@ Tasks in Kontiki are **scheduled coroutines** in the service event loop: a fixed
 - **Interval** : a number of seconds (literal), or a **config key string** resolved at service start (e.g. `@task("app.cleanup.interval")` or `@task(interval=10)`). Use your own config namespace, not `kontiki.*`.
 - **`@task(cron="0 2 * * *")`** : Unix crontab, 5 fields (`minute hour day month weekday`), process local timezone. `interval` and `cron` are mutually exclusive. Default `immediate=False` (wait until the next occurrence). `immediate=True` runs once at startup, then on the calendar. A tick that wakes late still runs; the next occurrence is computed from now (no catch-up of missed ticks while the process was down). Each replica runs the task.
 - **Cron from config** : `@task(cron="app.backup.schedule", use_config=True)`. Missing or invalid expressions fail at startup.
+- **`enabled_if_present="app.feature"`** : the task is armed only when that config key is in the file. The process starts, and the registry catalog does not list a task left out. Once the key is present, a missing or invalid interval or cron fails startup. The key is the feature switch; it is separate from the schedule.
 
 Runnable example: `examples/task/` (`make run-task-service`) — an interval task every 10 seconds, and `@task(cron="* * * * *")` which logs once a minute.
 
