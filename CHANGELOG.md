@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-08
+
 - **New**: `@task(..., enabled_if_present="app.feature")` arms the task only when that config key is in the YAML. The process starts, and the registry catalog does not list a task left out. Once the key is present, the interval or cron is resolved as usual: a missing or invalid schedule fails startup.
 
 ## [2.7.0] - 2026-12-04
